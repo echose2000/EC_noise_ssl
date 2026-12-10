@@ -27,6 +27,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--method", choices=METHODS)
     parser.add_argument("--acceleration", type=float)
     parser.add_argument("--sigma", type=float)
+    parser.add_argument("--r2r-alpha", type=float)
     parser.add_argument("--steps", type=int)
     parser.add_argument("--device")
     parser.add_argument("--output-dir", type=Path)
@@ -125,7 +126,7 @@ def main() -> None:
     args = parse_args()
     with args.config.open(encoding="utf-8") as stream:
         config = yaml.safe_load(stream)
-    for key in ("slice_index", "method", "acceleration", "sigma", "steps", "device", "note", "status"):
+    for key in ("slice_index", "method", "acceleration", "sigma", "r2r_alpha", "steps", "device", "note", "status"):
         value = getattr(args, key)
         if value is not None:
             config[key] = value

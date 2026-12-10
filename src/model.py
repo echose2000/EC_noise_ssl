@@ -14,6 +14,10 @@ def build_model(config: dict, device: torch.device) -> torch.nn.Module:
             in_channels=2, out_channels=2, depth=depth,
             nf=int(config.get("dncnn_channels", 64)), pretrained=None,
         )
+        # 残差去噪器末层零初始化：第 0 步为恒等映射，直接从正则化 SENSE/零填充起步，
+        # 避免随机卷积噪声污染初始重建及 ECHO 早期伪观测。
+        torch.nn.init.zeros_(denoiser.out_conv.weight)
+        torch.nn.init.zeros_(denoiser.out_conv.bias)
     elif name == "unet":
         denoiser = dinv.models.UNet(in_channels=2, out_channels=2, scales=3)
     else:
@@ -22,10 +26,13 @@ def build_model(config: dict, device: torch.device) -> torch.nn.Module:
     num_iter = int(config.get("num_iter", 3))
     if num_iter < 1:
         raise ValueError("num_iter 必须为正整数")
+    dc_stepsize = float(config.get("dc_stepsize", 1.0))
+    if dc_stepsize <= 0:
+        raise ValueError("dc_stepsize 必须为正数")
     return dinv.unfolded.unfolded_builder(
         "HQS",
         params_algo={
-            "stepsize": [10.0] * num_iter,
+            "stepsize": [dc_stepsize] * num_iter,
             "g_param": [0.01] * num_iter,
             "lambda": [1.0] * num_iter,
         },

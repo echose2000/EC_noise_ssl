@@ -16,6 +16,7 @@ denoiser: dncnn
 num_iter: 5
 dncnn_depth: 7
 dncnn_channels: 64
+dc_stepsize: 1.0
 cg_iters: 25
 
 steps: 1000
