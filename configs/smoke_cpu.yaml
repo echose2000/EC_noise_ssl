@@ -1,0 +1,28 @@
+# CPU 实测切片，两步检查前向、反向、指标和输出。
+data_file: E:/codex/fastmri_csm_work/output/file1000108.h5
+slice_index: 18
+method: echo_noise
+seed: 42
+device: cpu
+cpu_threads: 4
+
+mask_type: 1d_gaussian
+acceleration: 6
+center_fraction: 0.08
+sigma: 0.05
+split_ratio: 0.6
+r2r_alpha: 1.0
+
+denoiser: dncnn
+num_iter: 2
+dncnn_depth: 3
+dncnn_channels: 8
+cg_iters: 3
+
+steps: 2
+lr: 0.001
+grad_clip: 1.0
+crop_size: 320
+output_dir: outputs/smoke_cpu
+status: smoke
+note: CPU smoke

@@ -1,0 +1,25 @@
+# 虚拟环境与参考源码
+.venv/
+venv/
+refs/
+
+# Python 缓存
+__pycache__/
+*.pyc
+*.pyo
+.pytest_cache/
+
+# 数据集、模型权重、大体积实验产出（按项目规范不上传 GitHub）
+data/
+datasets/
+logs/
+outputs/
+checkpoints/
+*.pth
+*.pt
+*.ckpt
+*.h5
+*.hdf5
+*.npy
+*.npz
+*.mat
