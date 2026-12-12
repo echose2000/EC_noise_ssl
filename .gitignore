@@ -23,3 +23,6 @@ checkpoints/
 *.npy
 *.npz
 *.mat
+
+# Colab 调度器的本地状态
+.auto_state.json
