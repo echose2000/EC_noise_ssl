@@ -91,14 +91,19 @@ class ScanObjective:
         y_in = self.input_view * theta
         if self.mixed:
             with torch.no_grad():
+                # ECHO §3：用当前权重对完整已采掩膜 Ω 做无梯度前向估计伪观测，
+                # 避免把子掩膜 M_in 的欠采伪影递推回灌进 x_prev。
+                was_training = model.training
+                model.eval()
+                self.x_prev = model(self.input_view, scan.physics).detach()
+                if was_training:
+                    model.train()
                 # 只在 M_in ∖ Ω 填伪观测，完全保留 Θ 上的实测视图。
                 pseudo = scan.full_physics.A(self.x_prev)
                 y_in = y_in + pseudo * (mask & ~scan.mask).to(device)
 
         physics_in = build_physics(scan.physics.coil_maps, mask, cg_iters=self.cg_iters)
         recon = model(y_in, physics_in)
-        if self.mixed:
-            self.x_prev = recon.detach()
 
         # 普通分支只监督 Λ。校正分支在 Θ 上做 R2R，并在 Λ 上用
         # 同一目标视图做交叉监督，合并后按复数点数取均值。
