@@ -5,6 +5,7 @@ from datetime import datetime, timezone
 import json
 from pathlib import Path, PureWindowsPath
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -50,7 +51,8 @@ def safe_filename(name):
 
 
 def gdrive(*args, deadline=None, recover=None):
-    command = ["gdrive", "--json", *map(str, args)]
+    executable = shutil.which("gdrive") or "gdrive"
+    command = [executable, "--json", *map(str, args)]
     for attempt in range(len(RETRY_DELAYS) + 1):
         timeout = None if deadline is None else deadline - time.monotonic()
         if timeout is not None and timeout <= 0:
