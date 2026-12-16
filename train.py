@@ -28,6 +28,11 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--acceleration", type=float)
     parser.add_argument("--sigma", type=float)
     parser.add_argument("--r2r-alpha", type=float)
+    parser.add_argument("--dynamic-r2r", action="store_true", default=None)
+    parser.add_argument("--echo-warmup-start", type=int)
+    parser.add_argument("--echo-warmup-end", type=int)
+    parser.add_argument("--acs-loss-weight", type=float)
+    parser.add_argument("--seed", type=int)
     parser.add_argument("--steps", type=int)
     parser.add_argument("--device")
     parser.add_argument("--output-dir", type=Path)
@@ -75,6 +80,10 @@ def run_scan(path: Path, config: dict, output_dir: Path) -> dict:
         method, scan, sampler, seed=seed, cg_iters=cg_iters,
         split_ratio=config.get("split_ratio", 0.6),
         r2r_alpha=config.get("r2r_alpha", 1.0),
+        dynamic_r2r=bool(config.get("dynamic_r2r", False)),
+        echo_warmup_start=int(config.get("echo_warmup_start", 0)),
+        echo_warmup_end=int(config.get("echo_warmup_end", 0)),
+        acs_loss_weight=config.get("acs_loss_weight"),
     )
     optimizer = torch.optim.Adam(model.parameters(), lr=config["lr"])
     grad_clip = float(config.get("grad_clip", 1.0))
@@ -85,7 +94,11 @@ def run_scan(path: Path, config: dict, output_dir: Path) -> dict:
     for step in range(1, steps + 1):
         optimizer.zero_grad(set_to_none=True)
         # 参考图只传给独立的全监督上限。
-        loss = objective.loss(model, x_sup=x_eval) if method == "sup" else objective.loss(model)
+        loss = (
+            objective.loss(model, x_sup=x_eval, step=step)
+            if method == "sup"
+            else objective.loss(model, step=step)
+        )
         if not loss.isfinite().item():
             raise FloatingPointError(f"第 {step} 步损失非有限")
         loss.backward()
@@ -117,8 +130,23 @@ def run_scan(path: Path, config: dict, output_dir: Path) -> dict:
         },
         metrics, recon=recon, zero_filled=scan.zero_filled, x_eval=x_eval, crop_size=crop_size,
     )
+    # 附加未采样复数 k 空间幅值比 r 与余弦相关 rho 诊断（不修改锁死的 eval_fixed.py）。
+    with torch.no_grad():
+        from deepinv.physics import MultiCoilMRI
+        k_pred = scan.full_physics.A(recon)
+        k_ref_ri = MultiCoilMRI.from_torch_complex(
+            sample["kspace"].unsqueeze(0).to(device) / scan.scale
+        )
+        unacq = (~scan.mask).to(device)
+        kp_u = k_pred[..., unacq]
+        kr_u = k_ref_ri[..., unacq]
+        norm_p = kp_u.square().sum().sqrt().item()
+        norm_r = kr_u.square().sum().sqrt().item()
+        r_ratio = norm_p / max(norm_r, 1e-12)
+        rho_cos = (kp_u * kr_u).sum().item() / max(norm_p * norm_r, 1e-12)
     print(f"  unacq_periph_nrmse={metrics['unacq_periph_nrmse']:.6f} "
-          f"edge_ratio={metrics['edge_ratio']:.6f} | {output_dir}", flush=True)
+          f"edge_ratio={metrics['edge_ratio']:.6f} "
+          f"r={r_ratio:.4f} rho={rho_cos:.4f} | {output_dir}", flush=True)
     return metrics
 
 
@@ -126,7 +154,11 @@ def main() -> None:
     args = parse_args()
     with args.config.open(encoding="utf-8") as stream:
         config = yaml.safe_load(stream)
-    for key in ("slice_index", "method", "acceleration", "sigma", "r2r_alpha", "steps", "device", "note", "status"):
+    for key in (
+        "slice_index", "method", "acceleration", "sigma", "r2r_alpha",
+        "dynamic_r2r", "echo_warmup_start", "echo_warmup_end", "acs_loss_weight",
+        "seed", "steps", "device", "note", "status",
+    ):
         value = getattr(args, key)
         if value is not None:
             config[key] = value
